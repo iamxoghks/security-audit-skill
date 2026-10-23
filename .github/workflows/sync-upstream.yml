@@ -1,0 +1,42 @@
+name: Sync upstream
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: sync-upstream-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'iamxoghks/security-audit-skill'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Verify fork and merge upstream main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: '1'
+          GH_HOST: github.com
+        shell: bash
+        run: |
+          set -euo pipefail
+          metadata="$(gh api "repos/${GITHUB_REPOSITORY}")"
+          if ! jq -e '.fork == true and .parent.full_name == "cloudflare/security-audit-skill" and .default_branch == "main"' >/dev/null <<< "$metadata"; then
+            echo '::error::Unexpected fork, upstream, or default branch. Review the sync configuration.'
+            exit 1
+          fi
+
+          # GitHub merges upstream changes and refuses conflicts; never force-reset.
+          gh api \
+            --method POST \
+            -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2026-03-10' \
+            "repos/${GITHUB_REPOSITORY}/merge-upstream" \
+            -f branch=main
